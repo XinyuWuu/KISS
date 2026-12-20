@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material You theme: fallbacks before Android 14 (dynamic surface colours: values-v34). -->
+<resources>
+    <color name="kiss_my_background">#FFF3F3F3</color>
+    <color name="kiss_my_bar">#FFE6E6E6</color>
+    <color name="kiss_my_text">#FF1B1B1B</color>
+    <color name="kiss_my_text_secondary">#FF474747</color>
+    <color name="kiss_my_accent">#FF4C6A8A</color>
+    <color name="kiss_my_accent_on">#FFFFFFFF</color>
+    <color name="kiss_my_dot">#FF6DD58C</color>
+    <color name="kiss_my_popup">#FFECECEC</color>
+</resources>

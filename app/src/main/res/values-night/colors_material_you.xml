@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kiss_my_background">#FF131313</color>
+    <color name="kiss_my_bar">#FF2A2A2A</color>
+    <color name="kiss_my_text">#FFE3E3E3</color>
+    <color name="kiss_my_text_secondary">#FFC4C4C4</color>
+    <color name="kiss_my_accent">#FFA8C8FF</color>
+    <color name="kiss_my_accent_on">#FF002F65</color>
+    <color name="kiss_my_dot">#FFC4EED0</color>
+    <color name="kiss_my_popup">#FF212121</color>
+</resources>

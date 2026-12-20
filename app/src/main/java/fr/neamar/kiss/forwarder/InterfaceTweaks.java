@@ -78,6 +78,8 @@ public class InterfaceTweaks extends Forwarder {
                 return R.style.AppThemeSemiTransparent;
             case "amoled-dark":
                 return R.style.AppThemeAmoledDark;
+            case "material-you":
+                return R.style.AppThemeMaterialYou;
             case "opaque":
             default:
                 return R.style.KissAppTheme;

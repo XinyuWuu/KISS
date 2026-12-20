@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string-array name="themesEntries">
+        <item>@string/theme_material_you</item>
         <item>@string/theme_opaque</item>
         <item>@string/theme_semi_transparent</item>
         <item>@string/theme_transparent</item>
         <item>@string/theme_amoled</item>
     </string-array>
     <string-array name="themesValues" translatable="false">
+        <item>material-you</item>
         <item>opaque</item>
         <item>semi-transparent</item>
         <item>transparent</item>
@@ -254,5 +256,13 @@
     </string-array>
     <string-array name="resultHighlightingDefault">
         <item>color</item>
+    </string-array>
+    <string-array name="backgroundEntries">
+        <item>@string/theme_customize_default</item>
+        <item>@string/theme_background_black</item>
+    </string-array>
+    <string-array name="backgroundValues" translatable="false">
+        <item>default</item>
+        <item>black</item>
     </string-array>
 </resources>

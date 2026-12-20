@@ -314,6 +314,9 @@
     <string name="widget_spacing_name">小组件之间的间距</string>
     <string name="range_preference_clamped">值压缩到 %1$d…%2$d</string>
     <string name="range_preference_invalid">请输入有效数字</string>
+    <string name="theme_material_you">Material You</string>
+    <string name="theme_background">背景</string>
+    <string name="theme_background_black">深色主题中为黑色</string>
     <string name="animate_results_category">动画</string>
     <string name="animate_results_name">输入时显示结果动画</string>
     <string name="animate_results_desc">输入时新结果淡入</string>

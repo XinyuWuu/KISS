@@ -92,6 +92,17 @@
         </ListPreference>
         <ListPreference
             app:defaultValue="default"
+            app:entries="@array/backgroundEntries"
+            app:entryValues="@array/backgroundValues"
+            app:key="theme-background"
+            app:title="@string/theme_background"
+            app:useSimpleSummaryProvider="true">
+            <extra
+                android:name="restart"
+                android:value="launcher" />
+        </ListPreference>
+        <ListPreference
+            app:defaultValue="default"
             app:entries="@array/wallpaperEntries"
             app:entryValues="@array/wallpaperValues"
             app:key="theme-wallpaper"

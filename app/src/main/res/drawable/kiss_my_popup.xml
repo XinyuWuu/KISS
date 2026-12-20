@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Menus as the launcher's: cards with the system's dialog corners -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/kiss_my_popup" />
+    <corners android:radius="?android:attr/dialogCornerRadius" />
+</shape>

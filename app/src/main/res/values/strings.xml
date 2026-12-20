@@ -411,6 +411,9 @@
     <string name="searchable_shortcuts_apps_erased">Searchable shortcuts turned off for the selected apps.</string>
     <string name="shortcut_pinned_only">“%s” pinned</string>
     <string name="shortcut_unpinned_only">“%s” unpinned</string>
+    <string name="theme_material_you">Material You</string>
+    <string name="theme_background">Background</string>
+    <string name="theme_background_black">Black in the dark theme</string>
     <string name="animate_results_category">Motion</string>
     <string name="animate_results_name">Animate results while typing</string>
     <string name="animate_results_desc">New results fade in as you type</string>
