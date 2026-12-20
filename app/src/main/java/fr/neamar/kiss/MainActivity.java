@@ -54,6 +54,7 @@ import fr.neamar.kiss.adapter.RecordAdapter;
 import fr.neamar.kiss.broadcast.IncomingCallHandler;
 import fr.neamar.kiss.dataprovider.simpleprovider.SearchProvider;
 import fr.neamar.kiss.forwarder.ForwarderManager;
+import fr.neamar.kiss.normalizer.Pinyin;
 import fr.neamar.kiss.pojo.SearchPojo;
 import fr.neamar.kiss.result.Result;
 import fr.neamar.kiss.searcher.QueryInterface;
@@ -336,7 +337,7 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
             if (isViewingAllApps()) {
                 displayKissBar(false, false);
             }
-            updateSearchRecords(false, changedText);
+            updateSearchRecords(false, searchText().trim());
             updateBackHandling();
         }));
 
@@ -481,7 +482,7 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
 
         // We need to update the history in case an external event created new items
         // (for instance, installed a new app, got a phone call or simply clicked on a favorite)
-        updateSearchRecords(false, searchEditText.getText().toString());
+        updateSearchRecords(false, searchText());
 
         if (isViewingAllApps()) {
             displayKissBar(false);
@@ -985,7 +986,7 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
             // Needs to be done after setting the text content to empty
             isDisplayingKissBar = true;
 
-            updateSearchRecords(false, searchEditText.getText().toString());
+            updateSearchRecords(false, searchText());
 
             // Reveal the bar
             int animationDuration = getResources().getInteger(android.R.integer.config_shortAnimTime);
@@ -1030,8 +1031,13 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
         forwarderManager.onDisplayKissBar(display);
     }
 
+    /** The query: the field's text without the pinyin separators of text still being composed. */
+    private String searchText() {
+        return Pinyin.searchText(searchEditText.getText());
+    }
+
     public void updateSearchRecords() {
-        updateSearchRecords(true, searchEditText.getText().toString());
+        updateSearchRecords(true, searchText());
     }
 
     /**

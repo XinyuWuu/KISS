@@ -28,6 +28,9 @@ public class StringNormalizer {
      * more other, more common, characters. Examples for these include:
      * Roman numerals (`Ⅱ` → `II`) and half-width katakana (`ﾐ` → `ミ`)
      * <p/>
+     * Chinese characters become their pinyin (`微信` → `wei xin`), so names written in Chinese can be
+     * typed in pinyin.
+     * <p/>
      * Combining character marks are diacritics and other extra strokes that are often found as
      * part of many characters in non-English roman scripts. Examples for these include:
      * Diaereses (`ë` → `e`), acutes (`á` → `a`) and macrons (`ō` → `o`)
@@ -50,6 +53,8 @@ public class StringNormalizer {
         for (int iterCodePoint = 0; iterCodePoint < numCodePoints; iterCodePoint += 1) {
             int codepoint = Character.codePointAt(input, i);
             String decomposedCharString;
+            String pinyin;
+            boolean hasOutput = codePoints.size() > 0;
             // Is it within the basic latin range?
             // If so, we can skip the expensive call to Normalizer.normalize
             if(codepoint <= 'z') {
@@ -60,6 +65,18 @@ public class StringNormalizer {
                 //  category, so we can skip the Character.getType() and explicitly check for it)
                 if(codepoint != '-') {
                     codePoints.add(makeLowercase ? Character.toLowerCase(codepoint) : codepoint);
+                    resultMap.add(i);
+                }
+            }
+            else if (Pinyin.isHan(codepoint) && (pinyin = Pinyin.of(codepoint)) != null) {
+                // Chinese character: its pinyin, as a word of its own (initials then match as
+                // word starts), all mapped to the character for highlighting
+                if (hasOutput) {
+                    codePoints.add(' ');
+                    resultMap.add(i);
+                }
+                for (int k = 0; k < pinyin.length(); k++) {
+                    codePoints.add(pinyin.charAt(k));
                     resultMap.add(i);
                 }
             }
