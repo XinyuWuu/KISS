@@ -300,10 +300,16 @@ public class ExperienceTweaks extends Forwarder {
     }
 
     void updateSearchRecords(String query) {
+        boolean allApps = false;
         if (mainActivity.isViewingAllApps()) {
             mainActivity.search(Searcher.Type.APPLICATION, query, false);
         } else if (TextUtils.isEmpty(query)) {
-            if (isMinimalisticModeEnabled()) {
+            if (mainActivity.isAllAppsOnEmptySearch()) {
+                // List all apps, as the app list does, until something is typed
+                mainActivity.search(Searcher.Type.APPLICATION, query, false);
+                mainEmptyView.setVisibility(View.GONE);
+                allApps = true;
+            } else if (isMinimalisticModeEnabled()) {
                 mainActivity.search(Searcher.Type.NULL, query, false);
                 // By default, help text is displayed -- not in minimalistic mode.
                 mainEmptyView.setVisibility(View.GONE);
@@ -311,6 +317,7 @@ public class ExperienceTweaks extends Forwarder {
                 mainActivity.showHistory();
             }
         }
+        mainActivity.onAllAppsListed(allApps);
 
         setFavoritesBarVisible(query);
     }

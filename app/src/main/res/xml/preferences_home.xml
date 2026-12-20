@@ -2,6 +2,13 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     app:title="@string/title_home_screen">
+    <PreferenceCategory app:title="@string/empty_search_category">
+        <SwitchPreference
+            app:defaultValue="false"
+            app:key="empty-search-all-apps"
+            app:summary="@string/empty_search_all_apps_desc"
+            app:title="@string/empty_search_all_apps_name" />
+    </PreferenceCategory>
     <PreferenceCategory app:title="@string/history_hide_name">
         <SwitchPreference
             app:defaultValue="false"

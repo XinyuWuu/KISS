@@ -822,6 +822,24 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
         displayKissBar(launcherButton.getTag().equals("showMenu"));
     }
 
+    /** Whether an empty search lists all apps ("Show all apps" setting; not when embedded). */
+    public boolean isAllAppsOnEmptySearch() {
+        return !KissApplication.isEmbedded() && prefs.getBoolean("empty-search-all-apps", false);
+    }
+
+    /** Whether all apps are listed now: KISS's app list, or an empty search listing them. */
+    public boolean isListingAllApps() {
+        return isViewingAllApps()
+                || (TextUtils.isEmpty(searchEditText.getText()) && isAllAppsOnEmptySearch());
+    }
+
+    /** Called when the list starts or stops listing all apps on an empty search. */
+    public void onAllAppsListed(boolean listed) {
+        if (!isViewingAllApps()) {
+            list.setFastScrollEnabled(listed);
+        }
+    }
+
     /** With an embedding app, the launcher button shows the host's view of all apps. */
     private void applyHostAllAppsIcon() {
         KissHost host = KissApplication.getHost();
@@ -1349,6 +1367,10 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
     }
 
     private void showHistoryWithKeyboard(boolean keyboardIsVisible) {
+        if (isListingAllApps()) {
+            // Listing all apps stays a list.
+            return;
+        }
         if (isMinimalisticModeEnabled() && prefs.getBoolean("history-onkeyboard", false) &&
                 isViewingSearchResults() && TextUtils.isEmpty(searchEditText.getText())) {
             if (keyboardIsVisible) {

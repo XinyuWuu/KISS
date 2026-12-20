@@ -72,6 +72,9 @@
     <string name="history_hide_desc">Hide history and intro screen, turn on widgets</string>
     <string name="history_hide_name">Minimalistic UI</string>
     <string name="history_onclick_name">Show history when touching the home screen</string>
+    <string name="empty_search_category">Empty search</string>
+    <string name="empty_search_all_apps_name">Show all apps</string>
+    <string name="empty_search_all_apps_desc">List all apps from A to Z until you type</string>
     <string name="history_onkeyboard_name">Show history with keyboard</string>
     <string name="history_onkeyboard_desc">Show history when software keyboard is visible</string>
     <string name="portrait_title">Force portrait mode</string>
