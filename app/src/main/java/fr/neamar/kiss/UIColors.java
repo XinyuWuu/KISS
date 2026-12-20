@@ -166,6 +166,14 @@ public class UIColors {
                 break;
         }
 
+        // An explicit black background wins over the legacy wallpaper override.
+        if ("black".equals(prefs.getString("theme-background", "default"))
+                && (theme.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES) {
+            theme.applyStyle(R.style.OverlayBackgroundBlack, true);
+        }
+
         String barColor = prefs.getString("theme-bar-color", "default");
         switch (barColor) {
             case "light":
