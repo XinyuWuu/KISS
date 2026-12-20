@@ -35,6 +35,10 @@ public class Permission {
     }
 
     public static void askPermission(int permission, PermissionResultListener listener) {
+        askPermission(currentActivity.get(), permission, listener);
+    }
+
+    public static void askPermission(Activity activity, int permission, PermissionResultListener listener) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
             return;
         }
@@ -43,7 +47,6 @@ public class Permission {
             permissionListeners.add(listener);
         }
 
-        Activity activity = Permission.currentActivity.get();
         if (activity != null) {
             activity.requestPermissions(new String[]{permissions[permission]}, permission);
         }
@@ -70,6 +73,10 @@ public class Permission {
     }
 
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        dispatchResult(requestCode, grantResults);
+    }
+
+    public static void dispatchResult(int requestCode, @NonNull int[] grantResults) {
         if (grantResults.length == 0) {
             return;
         }

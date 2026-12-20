@@ -1,0 +1,37 @@
+// Build of KISS's search engine and search UI as a library, embedded by the
+// annibale launcher (Launcher3 home + KISS search in one app).
+// The standalone KISS app keeps building with Gradle from app/.
+
+package {
+    default_applicable_licenses: ["kiss_search_license"],
+}
+
+license {
+    name: "kiss_search_license",
+    license_kinds: ["SPDX-license-identifier-GPL-3.0-or-later"],
+    license_text: ["LICENSE"],
+}
+
+android_library {
+    name: "KissSearchLib",
+    srcs: [
+        "app/src/main/java/**/*.java",
+        "annibale/src/**/*.java",
+    ],
+    resource_dirs: ["app/src/main/res"],
+    // Embedded manifest: search activity and data providers only
+    // (no HOME/LAUNCHER activity, no Application class, no widgets).
+    manifest: "annibale/AndroidManifest.xml",
+    static_libs: [
+        "androidx.annotation_annotation",
+        "androidx.activity_activity",
+        "androidx.appcompat_appcompat",
+        "androidx.core_core",
+        "androidx.fragment_fragment",
+        "com.google.android.material_material",
+        "androidx.preference_preference",
+        "androidx.recyclerview_recyclerview",
+    ],
+    sdk_version: "current",
+    min_sdk_version: "31",
+}

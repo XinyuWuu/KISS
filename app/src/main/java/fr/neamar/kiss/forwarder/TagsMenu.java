@@ -273,7 +273,7 @@ public class TagsMenu extends Forwarder {
                         if (popupMenu != null)
                             popupMenu.dismiss();
                         popupMenu = null;
-                        anchor.showContextMenu();
+                        mainActivity.showMainMenu();
                     } else if (nameRes == R.string.show_history) {
                         mainActivity.showHistory();
                     } else if (nameRes == R.string.show_untagged) {
@@ -283,7 +283,7 @@ public class TagsMenu extends Forwarder {
             });
             popupMenu.setOnItemLongClickListener((adapter, view, position) -> {
                 Object adapterItem = adapter.getItem(position);
-                if (adapterItem instanceof MenuItemTag) {
+                if (adapterItem instanceof MenuItemTag && !KissApplication.isEmbedded()) {
                     MenuItemTag item = (MenuItemTag) adapterItem;
                     String msg = mainActivity.getResources().getString(R.string.toast_favorites_added);
                     KissApplication.getApplication(mainActivity).getDataHandler().addToFavorites(TagsProvider.generateUniqueId(item.tag));

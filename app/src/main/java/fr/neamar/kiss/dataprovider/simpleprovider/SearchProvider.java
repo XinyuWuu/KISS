@@ -43,7 +43,7 @@ public class SearchProvider extends SimpleProvider<SearchPojo> {
         return prefs.getString("default-search-provider", "Google");
     }
 
-    private final List<SearchPojo> searchProviders = new ArrayList<>();
+    private volatile List<SearchPojo> searchProviders = Collections.emptyList();
     private final Context context;
 
     public SearchProvider(Context context) {
@@ -54,8 +54,7 @@ public class SearchProvider extends SimpleProvider<SearchPojo> {
 
     @Override
     public void reload(ReloadFilter filter) {
-        searchProviders.clear();
-
+        List<SearchPojo> providers = new ArrayList<>();
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         Set<String> selectedProviders = getSelectedSearchProviders(prefs);
         Set<String> availableProviders = getAvailableSearchProviders(context, prefs);
@@ -75,9 +74,10 @@ public class SearchProvider extends SimpleProvider<SearchPojo> {
 
             pojo.setName(searchProvider, false);
             if (pojo.url != null) {
-                searchProviders.add(pojo);
+                providers.add(pojo);
             }
         }
+        searchProviders = providers;
     }
 
     @Override
@@ -166,6 +166,7 @@ public class SearchProvider extends SimpleProvider<SearchPojo> {
     public static SearchPojo getDefaultSearch(final String query, final Context context,
             @Nullable SharedPreferences pref) {
         pref = pref != null ? pref : PreferenceManager.getDefaultSharedPreferences(context);
+        if (!pref.getBoolean("enable-search", true)) return null;
         String defaultSearchEngine = getDefaultSearchProvider(pref);
         Set<String> availableProviders = getAvailableSearchProviders(context, pref);
         String url = getProviderUrl(availableProviders, defaultSearchEngine);

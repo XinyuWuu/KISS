@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ListView;
 
+import fr.neamar.kiss.KissApplication;
 import fr.neamar.kiss.MainActivity;
 import fr.neamar.kiss.R;
 import fr.neamar.kiss.notification.NotificationListener;
@@ -38,6 +39,10 @@ class Notification extends Forwarder {
 
     Notification(MainActivity mainActivity) {
         super(mainActivity);
+        if (KissApplication.getHostNotificationDots() != null) {
+            notificationPreferences = null;
+            return;
+        }
         SharedPreferences notifsPrefBuilder = null;
 
         try {

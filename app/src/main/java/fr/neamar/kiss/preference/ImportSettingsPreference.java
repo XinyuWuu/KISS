@@ -103,7 +103,7 @@ public class ImportSettingsPreference {
                     convertEditor.commit();
                 }
 
-                DataHandler dataHandler = ((KissApplication) context.getApplicationContext()).getDataHandler();
+                DataHandler dataHandler = KissApplication.getApplication(context).getDataHandler();
 
                 // Import tags
                 if (jsonObject.has("__tags")) {

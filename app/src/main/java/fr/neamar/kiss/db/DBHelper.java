@@ -26,6 +26,11 @@ public class DBHelper {
     private DBHelper() {
     }
 
+    /** Schema of an exported search database, for an embedding app validating a restore. */
+    public static int schemaVersion() {
+        return DB.DB_VERSION;
+    }
+
     private static SQLiteDatabase getDatabase(Context context) {
         if (database == null) {
             synchronized (DBHelper.class) {

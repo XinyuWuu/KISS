@@ -24,6 +24,7 @@ import java.net.URISyntaxException;
 import fr.neamar.kiss.DataHandler;
 import fr.neamar.kiss.IconsHandler;
 import fr.neamar.kiss.KissApplication;
+import fr.neamar.kiss.KissHost;
 import fr.neamar.kiss.R;
 import fr.neamar.kiss.adapter.RecordAdapter;
 import fr.neamar.kiss.icons.IconPack;
@@ -96,6 +97,10 @@ public class ShortcutsResult extends ResultWithTags<ShortcutPojo> {
     }
 
     private Drawable getAppDrawable(Context context) {
+        if (getDrawable(context) != null && hostIcon) {
+            // the embedding app's icon already shows the app
+            return null;
+        }
         if (appDrawable == null) {
             synchronized (this) {
                 if (appDrawable == null) {
@@ -146,12 +151,22 @@ public class ShortcutsResult extends ResultWithTags<ShortcutPojo> {
         icon = drawable;
     }
 
+    /** Set when the icon comes from the embedding app, which then also shows the app. */
+    private volatile boolean hostIcon;
+
     public Drawable getDrawable(Context context) {
         if (icon == null) {
             synchronized (this) {
                 if (icon == null) {
                     IconsHandler iconsHandler = KissApplication.getApplication(context).getIconsHandler();
-                    icon = iconsHandler.getDrawableIconForShortcut(context, this.pojo, getShortCut(context));
+                    icon = iconsHandler.getCustomIcon(context, this.pojo);
+                    if (icon == null) {
+                        icon = getHostIcon(context);
+                        hostIcon = icon != null;
+                    }
+                    if (icon == null) {
+                        icon = iconsHandler.getDrawableIconForShortcut(context, this.pojo, getShortCut(context));
+                    }
                 }
             }
         }
@@ -201,6 +216,17 @@ public class ShortcutsResult extends ResultWithTags<ShortcutPojo> {
 
         // Application removed? Invalid shortcut? Shortcut to an app on an unmounted SD card?
         Toast.makeText(context, R.string.application_not_found, Toast.LENGTH_LONG).show();
+    }
+
+    /** The embedding app's icon for this shortcut, or null. */
+    @Nullable
+    private Drawable getHostIcon(Context context) {
+        KissHost host = KissApplication.getHost();
+        if (host == null || !pojo.isOreoShortcut()) {
+            return null;
+        }
+        ShortcutInfo shortcutInfo = getShortCut(context);
+        return shortcutInfo != null ? host.shortcutIcon(context, shortcutInfo) : null;
     }
 
     @Nullable

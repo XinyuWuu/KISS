@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Manifest used when KISS is embedded in another app (Android.bp, KissSearchLib).
+  The host app provides the Application class, the home activity and the
+  settings; KISS provides the search activity and its data providers.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="fr.neamar.kiss">
+
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
+    <application>
+        <activity
+            android:name=".MainActivity"
+            android:theme="@style/KissEmbeddedTheme"
+            android:clearTaskOnLaunch="true"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.search"
+            android:stateNotNeeded="true"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize"
+            android:configChanges="uiMode" />
+
+        <receiver
+            android:name=".broadcast.LocaleChangedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".broadcast.IncomingCallHandler"
+            android:exported="true"
+            android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
+
+        <service android:name=".dataprovider.AppProvider" />
+        <service android:name=".dataprovider.ContactsProvider" />
+        <service android:name=".dataprovider.ShortcutsProvider" />
+    </application>
+</manifest>

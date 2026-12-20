@@ -38,6 +38,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 import fr.neamar.kiss.CustomIconDialog;
+import fr.neamar.kiss.DataHandler;
 import fr.neamar.kiss.KissApplication;
 import fr.neamar.kiss.R;
 import fr.neamar.kiss.UIColors;
@@ -274,7 +275,8 @@ public abstract class Result<T extends Pojo> {
         if (canRemoveFromHistory(context) && isShowingHistory()) {
             adapter.add(new ListPopup.Item(context, R.string.menu_remove));
         }
-        if (isAllowedAsFavorite()) {
+        // An embedding app's dock is the favourites list: it is edited there.
+        if (isAllowedAsFavorite() && !KissApplication.isEmbedded()) {
             // If app already pinned, do not display the "add to favorite" option
             // otherwise don't show the "remove favorite button"
             if (!KissApplication.getApplication(context).getDataHandler().hasFavorite(this.pojo.getFavoriteId())) {
@@ -285,11 +287,24 @@ public abstract class Result<T extends Pojo> {
         }
         IconPack iconPack = KissApplication.getApplication(context).getIconsHandler().getIconPack();
         // only display this option if we're using a custom icon pack, as it is not useful otherwise
-        if (iconPack.allowForCustomIcons()) {
+        if (iconPack.allowForCustomIcons()
+                && Utilities.getActivity(context) instanceof androidx.fragment.app.FragmentActivity) {
             if (canHaveCustomIcon(context, iconPack)) {
                 adapter.add(new ListPopup.Item(context, R.string.menu_custom_icon));
             }
         }
+    }
+
+    /**
+     * Removes this result from the history and from the list, for a host's own menu; null if
+     * the row is not a history row.
+     */
+    @Nullable
+    public Runnable historyRemover(Context context, RecordAdapter parent) {
+        if (!canRemoveFromHistory(context) || !isShowingHistory()) {
+            return null;
+        }
+        return () -> removeFromResultsAndHistory(context, parent);
     }
 
     private boolean isShowingHistory() {
@@ -374,18 +389,18 @@ public abstract class Result<T extends Pojo> {
         // Save in history
         if (canAddToHistory()) {
             Pojo recordLaunchPojo = getPojoForRecordLaunch(context);
-            KissApplication.getApplication(context).getDataHandler().addToHistory(recordLaunchPojo.getHistoryId());
+            DataHandler data = KissApplication.getApplication(context).getDataHandler();
+            if (queryInterface == null) data.addToHistory(recordLaunchPojo.getHistoryId());
+            else data.addToHistory(recordLaunchPojo.getHistoryId(), queryInterface.getLaunchQuery());
         }
         // Record the launch after some period,
         // * to ensure the animation runs smoothly
         // * to avoid a flickering -- launchOccurred will refresh the list
         // Thus TOUCH_DELAY * 3
-        Handler handler = new Handler(Looper.getMainLooper());
-        handler.postDelayed(() -> {
-            if (queryInterface != null) {
-                queryInterface.launchOccurred();
-            }
-        }, KissApplication.TOUCH_DELAY * 3);
+        if (queryInterface != null) {
+            new Handler(Looper.getMainLooper()).postDelayed(queryInterface.launchCleanup(),
+                    KissApplication.TOUCH_DELAY * 3);
+        }
     }
 
     @NonNull

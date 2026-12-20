@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import fr.neamar.kiss.KissApplication;
+import fr.neamar.kiss.KissHost;
 import fr.neamar.kiss.MainActivity;
 import fr.neamar.kiss.R;
 import fr.neamar.kiss.db.DBHelper;
@@ -240,6 +241,12 @@ public class Favorites extends Forwarder {
     }
 
     void onCreate() {
+        if (!KissApplication.showsSearchFavorites()) {
+            mainActivity.favoritesBar = mainActivity.findViewById(R.id.embeddedFavoritesBar);
+            mainActivity.favoritesBar.setVisibility(View.GONE);
+            mainActivity.findViewById(R.id.externalFavoriteBar).setVisibility(View.GONE);
+            return;
+        }
         if (isExternalFavoriteBarEnabled()) {
             mainActivity.favoritesBar = mainActivity.findViewById(R.id.externalFavoriteBar);
             // Hide the embedded bar
@@ -274,6 +281,7 @@ public class Favorites extends Forwarder {
     }
 
     public void onFavoriteChange() {
+        if (favoriteAdapter == null) return;
         List<Pojo> favoritesPojo = KissApplication.getApplication(mainActivity).getDataHandler().getFavorites();
         int favSize = favoritesPojo.size();
 
@@ -299,6 +307,11 @@ public class Favorites extends Forwarder {
     }
 
     private boolean onLongClick(View v, Result<?> result) {
+        KissHost host = KissApplication.getHost();
+        if (host != null && result.getPojo() instanceof fr.neamar.kiss.pojo.AppPojo app
+                && host.showAppMenu(mainActivity, app, v, null)) {
+            return true;
+        }
         ListPopup popup = result.getPopupMenu(mainActivity, mainActivity.adapter, v);
         mainActivity.registerPopup(popup);
         popup.show(v);

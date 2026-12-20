@@ -30,6 +30,9 @@ import android.widget.AbsListView;
 import android.widget.ImageView;
 import android.widget.PopupWindow;
 import android.widget.Toast;
+import android.window.BackEvent;
+import android.window.OnBackAnimationCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
@@ -60,6 +63,7 @@ import fr.neamar.kiss.settings.SettingsFragment;
 import fr.neamar.kiss.ui.AnimatedListView;
 import fr.neamar.kiss.ui.KeyboardScrollHider;
 import fr.neamar.kiss.ui.ListPopup;
+import fr.neamar.kiss.ui.OverlaySurface;
 import fr.neamar.kiss.ui.SearchEditText;
 import fr.neamar.kiss.utils.Log;
 import fr.neamar.kiss.utils.PackageManagerUtils;
@@ -68,6 +72,21 @@ import fr.neamar.kiss.utils.SystemUiVisibilityHelper;
 import fr.neamar.kiss.utils.TrimmingTextChangedListener;
 
 public class MainActivity extends AppCompatActivity implements QueryInterface, KeyboardScrollHider.KeyboardHandler, View.OnTouchListener {
+
+    /**
+     * Intent extra (boolean): show the history when opening, for an app embedding KISS whose
+     * home screen gesture is "display history".
+     */
+    public static final String EXTRA_SHOW_HISTORY = "fr.neamar.kiss.SHOW_HISTORY";
+
+    /**
+     * Intent extra (boolean): show the keyboard when opening, whatever "display keyboard on
+     * start" says (home screen gesture "display keyboard" of an embedding app).
+     */
+    public static final String EXTRA_SHOW_KEYBOARD = "fr.neamar.kiss.SHOW_KEYBOARD";
+
+    /** Text to search for at once, e.g. typed on a hardware keyboard on an embedding app's screen. */
+    public static final String EXTRA_QUERY = "fr.neamar.kiss.QUERY";
     private static final Handler GC_HANDLER = new Handler(Looper.getMainLooper());
     private static final Runnable GC_AFTER_LOAD = () -> AsyncTask.THREAD_POOL_EXECUTOR.execute(System::gc);
 
@@ -142,6 +161,7 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
      * Launcher button's white counterpart, which appears when launcher button is clicked
      */
     public View whiteLauncherButton;
+
     /**
      * "X" button to empty the search field
      */
@@ -184,6 +204,15 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
     private ForwarderManager forwarderManager;
     private Permission permissionManager;
     private OnBackPressedCallback onBackPressedCallback;
+    /**
+     * In an embedding app, leaves the search screen in one back: registered above the keyboard's
+     * own back handling, so the keyboard does not take a back of its own (API 34+).
+     */
+    private OnBackAnimationCallback leaveCallback;
+
+    /** Search drawn over an embedding app's screen, null otherwise. */
+    @Nullable
+    private OverlaySurface overlay;
 
     /**
      * Called when the activity is first created.
@@ -194,7 +223,7 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
 
         // During a full backup restore, Android may start the process in restricted mode with a plain Application.
         // The system kills that process once the restore is over and the launcher is started again normally.
-        if (!(getApplication() instanceof KissApplication)) {
+        if (!KissApplication.isUsable(getApplication())) {
             Log.w(TAG, "Not running in KissApplication, process is likely in restricted mode (backup/restore)");
             finish();
             return;
@@ -226,6 +255,7 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
             }
         };
         getOnBackPressedDispatcher().addCallback(onBackPressedCallback);
+        updateBackHandling();
 
         /*
          * Initialize data handler and start loading providers
@@ -307,6 +337,7 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
                 displayKissBar(false, false);
             }
             updateSearchRecords(false, changedText);
+            updateBackHandling();
         }));
 
         // Fixes bug when dropping onto a textEdit widget which can cause a NPE
@@ -320,6 +351,11 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
             if (actionId == android.R.id.closeButton) {
                 if (mPopup != null) {
                     mPopup.dismiss();
+                    return true;
+                }
+                if (KissApplication.isEmbedded() && !isViewingAllApps()) {
+                    // Embedded: one back leaves the search screen, keyboard included
+                    leave(null);
                     return true;
                 }
                 hider.fixScroll();
@@ -367,6 +403,14 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
          * Defer everything else to the forwarders
          */
         forwarderManager.onCreate();
+
+        if (KissApplication.isEmbedded()) {
+            overlay = new OverlaySurface(this, findViewById(R.id.searchEditLayout));
+            if (KissApplication.showsSearchFavorites()) {
+                overlay.fadeInPlace(findViewById(R.id.externalFavoriteBar));
+            }
+            overlay.prepareEnter();
+        }
 
         if (savedInstanceState != null && savedInstanceState.getBoolean(STATE_DISPLAYING_KISS_BAR)) {
             // Posted so it runs once the view is attached, after onResume() hid the app list
@@ -443,7 +487,23 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
             displayKissBar(false);
         }
 
+        applyHostAllAppsIcon();
         forwarderManager.onResume();
+        getIntent().removeExtra(EXTRA_SHOW_KEYBOARD);
+        updateBackHandling();
+
+        if (getIntent().getBooleanExtra(EXTRA_SHOW_HISTORY, false)) {
+            getIntent().removeExtra(EXTRA_SHOW_HISTORY);
+            if (TextUtils.isEmpty(searchEditText.getText())) {
+                showHistory();
+            }
+        }
+        String query = getIntent().getStringExtra(EXTRA_QUERY);
+        if (query != null) {
+            getIntent().removeExtra(EXTRA_QUERY);
+            searchEditText.setText(query);
+            searchEditText.setSelection(searchEditText.getText().length());
+        }
 
         // Pasting shared text via intent-filter into kiss search bar
         Intent receivedIntent = getIntent();
@@ -461,6 +521,9 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
         }
 
         super.onResume();
+        if (overlay != null) {
+            overlay.playEnter();
+        }
     }
 
 
@@ -532,6 +595,9 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
 
         //Set the intent so KISS can tell when it was launched as an assistant
         setIntent(intent);
+        if (overlay != null) {
+            overlay.prepareEnter();
+        }
 
         // This is called when the user press Home again while already browsing MainActivity
         // onResume() will be called right after, hiding the kissbar if any.
@@ -552,9 +618,77 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
         closeContextMenu();
     }
 
+    /** Draws the rows' icons again, e.g. after an embedding app changed app icons. */
+    public void refreshIcons() {
+        adapter.refreshIcons();
+    }
+
     public void clearSearchText() {
         searchEditText.setText("");
         searchEditText.setCursorVisible(false);
+    }
+
+    /**
+     * In an embedding app, one back leaves the search screen (unless a popup or KISS's app list
+     * is open), also while the keyboard is up: the callback sits above the keyboard's own back
+     * handling. The screen follows the back gesture, then closes.
+     */
+    private void updateBackHandling() {
+        if (onBackPressedCallback == null || searchEditText == null) {
+            return;
+        }
+        boolean embedded = KissApplication.isEmbedded();
+        onBackPressedCallback.setEnabled(!embedded || mPopup != null || isViewingAllApps());
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return;
+        }
+        boolean leave = embedded && mPopup == null && !isViewingAllApps();
+        if (leave && leaveCallback == null) {
+            leaveCallback = new LeaveCallback();
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_OVERLAY, leaveCallback);
+        } else if (!leave && leaveCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(leaveCallback);
+            leaveCallback = null;
+        }
+    }
+
+    /** The search screen drawn over the host follows the back gesture, then leaves. */
+    private class LeaveCallback implements OnBackAnimationCallback {
+        @Override
+        public void onBackStarted(@NonNull BackEvent backEvent) {
+            hideKeyboard();
+        }
+
+        @Override
+        public void onBackProgressed(@NonNull BackEvent backEvent) {
+            if (overlay != null) overlay.onBackProgressed(backEvent.getProgress());
+        }
+
+        @Override
+        public void onBackCancelled() {
+            if (overlay != null) overlay.onBackCancelled();
+        }
+
+        @Override
+        public void onBackInvoked() {
+            leave(null);
+        }
+    }
+
+    /**
+     * Leaves the search screen; drawn over an embedding app's screen it fades out first.
+     * {@code then} runs just before the activity finishes.
+     */
+    public void leave(@Nullable Runnable then) {
+        if (overlay != null) {
+            overlay.leave(then);
+            return;
+        }
+        if (then != null) {
+            then.run();
+        }
+        finish();
     }
 
     private void handleOnBackPressed() {
@@ -570,7 +704,7 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
             clearSearchText();
         } else {
             // close activity only when not default launcher and searchEditText is empty
-            finish();
+            leave(null);
         }
     }
 
@@ -578,8 +712,7 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
     public boolean onKeyDown(int keycode, @NonNull KeyEvent e) {
         if (keycode == KeyEvent.KEYCODE_MENU) {
             // For devices with a physical menu button, we still want to display *our* contextual menu
-            menuButton.showContextMenu();
-            menuButton.performHapticFeedback(LONG_PRESS);
+            showMainMenu();
             return true;
         }
         if (!e.isSystem()) {
@@ -639,9 +772,17 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
             return;
         }
         if (!forwarderManager.onMenuButtonClicked(menuButton)) {
-            menuButton.showContextMenu();
-            menuButton.performHapticFeedback(LONG_PRESS);
+            showMainMenu();
         }
+    }
+
+    /** The embedding app's menu, else KISS's own. */
+    public void showMainMenu() {
+        KissHost host = KissApplication.getHost();
+        if (host == null || !host.showMainMenu(this, menuButton)) {
+            menuButton.showContextMenu();
+        }
+        menuButton.performHapticFeedback(LONG_PRESS);
     }
 
     @Override
@@ -672,8 +813,24 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
      * Display KISS menu
      */
     private void onLauncherButtonClicked(View launcherButton) {
+        KissHost host = KissApplication.getHost();
+        if (host != null && host.showAllApps(this)) {
+            return;
+        }
         // Display or hide the kiss bar, according to current view tag (showMenu / hideMenu).
         displayKissBar(launcherButton.getTag().equals("showMenu"));
+    }
+
+    /** With an embedding app, the launcher button shows the host's view of all apps. */
+    private void applyHostAllAppsIcon() {
+        KissHost host = KissApplication.getHost();
+        if (host == null || !(launcherButton instanceof ImageView)) {
+            return;
+        }
+        android.graphics.drawable.Drawable icon = host.allAppsIcon(this);
+        if (icon != null) {
+            ((ImageView) launcherButton).setImageDrawable(icon);
+        }
     }
 
     @Override
@@ -806,6 +963,10 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
 
     protected void displayKissBar(boolean display, boolean clearSearchText) {
         dismissPopup();
+        KissHost host = KissApplication.getHost();
+        if (display && host != null && host.showAllApps(this)) {
+            return;
+        }
         // get the center for the clipping circle
         ViewGroup launcherButtonWrapper = (ViewGroup) launcherButton.getParent();
         int cx = (launcherButtonWrapper.getLeft() + launcherButtonWrapper.getRight()) / 2;
@@ -976,7 +1137,11 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
         dismissPopup();
         mPopup = popup;
         popup.setVisibilityHelper(systemUiVisibilityHelper);
-        popup.setOnDismissListener(() -> MainActivity.this.mPopup = null);
+        popup.setOnDismissListener(() -> {
+            MainActivity.this.mPopup = null;
+            updateBackHandling();
+        });
+        updateBackHandling();
         hider.fixScroll();
     }
 
@@ -1072,9 +1237,12 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
         showKeyboardOnFocus = null;
         searchEditText.removeCallbacks(retryShowKeyboard);
 
-        // Check if no view has focus:
-        View view = this.getCurrentFocus();
-        if (view != null) {
+        View view = getCurrentFocus();
+        if (KissApplication.isEmbedded()) {
+            // A warm search window may not be the served IME window yet. Clear its window's
+            // request rather than hiding via a view token before Android transfers focus to it.
+            WindowCompat.getInsetsController(getWindow(), searchEditText).hide(WindowInsetsCompat.Type.ime());
+        } else if (view != null) {
             InputMethodManager inputManager = ContextCompat.getSystemService(this, InputMethodManager.class);
             //noinspection ConstantConditions
             inputManager.hideSoftInputFromWindow(view.getWindowToken(), InputMethodManager.HIDE_NOT_ALWAYS);
@@ -1140,6 +1308,9 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
             PackageManager pm = getPackageManager();
             final ResolveInfo mInfo = pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
             homePackage = mInfo.activityInfo.packageName;
+            if (!MainActivity.class.getName().equals(mInfo.activityInfo.name)) {
+                return false;
+            }
         } catch (Exception e) {
             homePackage = "unknown";
         }
@@ -1156,7 +1327,8 @@ public class MainActivity extends AppCompatActivity implements QueryInterface, K
     }
 
     public void setFavoritesBarVisible(boolean isVisible) {
-        if (isVisible && (favoritesBar.getAdapter() == null || favoritesBar.getAdapter().getItemCount() > 0)) {
+        if (isVisible && KissApplication.showsSearchFavorites()
+                && (favoritesBar.getAdapter() == null || favoritesBar.getAdapter().getItemCount() > 0)) {
             favoritesBar.setVisibility(View.VISIBLE);
         } else {
             favoritesBar.setVisibility(View.GONE);

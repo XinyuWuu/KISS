@@ -11,7 +11,7 @@
         <item name="colorSurfaceContainerHighest">@color/theme_solid_list_background_color</item>
     </style>
 
-    <style name="AppTheme" parent="BaseTheme">
+    <style name="KissAppTheme" parent="BaseTheme">
         <item name="colorPrimary">@color/kiss_green</item>
         <item name="colorPrimaryDark">@color/kiss_green_dark</item>
         <item name="colorAccent">@color/kiss_green</item>
@@ -42,7 +42,22 @@
         <item name="searchBackgroundOutline">@android:color/transparent</item>
     </style>
 
-    <style name="AppThemeAmoledDark" parent="AppTheme">
+    <!-- Search embedded in another app: drawn over that app's screen (OverlaySurface). The
+         manifest theme makes the activity translucent; KissEmbeddedWindow keeps its window
+         translucent under the theme chosen at runtime. -->
+    <style name="KissEmbeddedTheme" parent="KissAppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <!-- A window that shows the wallpaper occludes what is below it -->
+        <item name="android:windowShowWallpaper">false</item>
+    </style>
+
+    <style name="KissEmbeddedWindow">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowShowWallpaper">false</item>
+    </style>
+
+    <style name="AppThemeAmoledDark" parent="KissAppTheme">
         <item name="android:windowShowWallpaper">false</item>
         <item name="android:windowBackground">@android:color/black</item>
         <item name="dividerDrawable">@null</item>
@@ -54,7 +69,7 @@
         <item name="searchBackgroundOutline">@android:color/white</item>
     </style>
 
-    <style name="AppThemeTransparent" parent="AppTheme">
+    <style name="AppThemeTransparent" parent="KissAppTheme">
         <item name="dividerDrawable">@null</item>
         <item name="colorPrimaryDark">@android:color/transparent</item>
         <item name="textShadowRadius">3</item>
@@ -64,7 +79,7 @@
         <item name="resultShadowColor">@color/theme_transparent_result_shadow_color</item>
     </style>
 
-    <style name="AppThemeSemiTransparent" parent="AppTheme">
+    <style name="AppThemeSemiTransparent" parent="KissAppTheme">
         <item name="dividerDrawable">@null</item>
         <item name="textShadowRadius">3</item>
         <item name="resultColor">@color/theme_semi_transparent_result_color</item>
@@ -72,7 +87,7 @@
         <item name="searchBackgroundColor">@color/theme_semi_transparent_search_background_color</item>
     </style>
 
-    <style name="SettingTheme" parent="AppTheme">
+    <style name="SettingTheme" parent="KissAppTheme">
         <item name="android:navigationBarColor">@android:color/black</item>
         <item name="android:windowBackground">@color/setting_theme_window_background</item>
         <item name="android:textColor">@color/setting_theme_text_primary</item>

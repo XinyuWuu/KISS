@@ -16,6 +16,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import fr.neamar.kiss.KissApplication;
+import fr.neamar.kiss.KissHost;
 import fr.neamar.kiss.loader.LoadContactsPojos;
 import fr.neamar.kiss.normalizer.PhoneNormalizer;
 import fr.neamar.kiss.normalizer.StringNormalizer;
@@ -31,6 +33,7 @@ import fr.neamar.kiss.utils.fuzzy.MatchInfo;
 
 public class ContactsProvider extends Provider<ContactsPojo> {
     protected static final String TAG = ContactsProvider.class.getSimpleName();
+    private boolean observingContacts;
     // Main thread: reload() and loadOver() share the provider state without locks
     private final ContentObserver cObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
 
@@ -60,6 +63,7 @@ public class ContactsProvider extends Provider<ContactsPojo> {
     @Override
     public void reload(ReloadFilter filter) {
         super.reload(filter);
+        observeContacts();
         this.initialize(new LoadContactsPojos(this, filter));
     }
 
@@ -69,19 +73,8 @@ public class ContactsProvider extends Provider<ContactsPojo> {
         if (isRestrictedMode()) {
             return;
         }
-        // register content observer if we have permission
-        if (Permission.checkPermission(this, Permission.PERMISSION_READ_CONTACTS)) {
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    getContentResolver().registerContentObserver(ContactsContract.Contacts.ENTERPRISE_CONTENT_URI, false, cObserver);
-                } else {
-                    getContentResolver().registerContentObserver(ContactsContract.Contacts.CONTENT_URI, false, cObserver);
-                }
-            } catch (SecurityException e) {
-                // contacts ContentProvider missing or disabled on this device
-                Log.w(TAG, "Unable to register contacts observer", e);
-            }
-        } else {
+        KissHost host = KissApplication.getHost();
+        if (!observeContacts() && (host == null || !host.managesContactPermission())) {
             Permission.askPermission(Permission.PERMISSION_READ_CONTACTS, new Permission.PermissionResultListener() {
                 @Override
                 public void onGranted() {
@@ -92,11 +85,26 @@ public class ContactsProvider extends Provider<ContactsPojo> {
         }
     }
 
+    private boolean observeContacts() {
+        if (!Permission.checkPermission(this, Permission.PERMISSION_READ_CONTACTS)) return false;
+        if (!observingContacts && !isRestrictedMode()) {
+            try {
+                Uri uri = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                        ? ContactsContract.Contacts.ENTERPRISE_CONTENT_URI
+                        : ContactsContract.Contacts.CONTENT_URI;
+                getContentResolver().registerContentObserver(uri, false, cObserver);
+                observingContacts = true;
+            } catch (SecurityException e) {
+                Log.w(TAG, "Unable to register contacts observer", e);
+            }
+        }
+        return true;
+    }
+
     @Override
     public void onDestroy() {
         super.onDestroy();
-        //deregister content observer
-        getContentResolver().unregisterContentObserver(cObserver);
+        if (observingContacts) getContentResolver().unregisterContentObserver(cObserver);
     }
 
     @Override

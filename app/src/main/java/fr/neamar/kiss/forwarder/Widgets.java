@@ -39,6 +39,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import fr.neamar.kiss.KissApplication;
 import fr.neamar.kiss.MainActivity;
 import fr.neamar.kiss.PickAppWidgetActivity;
 import fr.neamar.kiss.R;
@@ -183,7 +184,7 @@ class Widgets extends Forwarder {
     }
 
     boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == R.id.add_widget) {
+        if (item.getItemId() == R.id.add_widget && !KissApplication.isEmbedded()) {
             // request widget picker, a selection will lead to a call of appWidgetPicked
             requestAppWidgetPicked.launch(new Intent(mainActivity, PickAppWidgetActivity.class));
             return true;
@@ -193,7 +194,7 @@ class Widgets extends Forwarder {
     }
 
     void onCreateContextMenu(ContextMenu menu) {
-        if (!prefs.getBoolean("history-hide", false)) {
+        if (!KissApplication.isEmbedded() && !prefs.getBoolean("history-hide", false)) {
             menu.findItem(R.id.add_widget).setVisible(false);
         }
     }

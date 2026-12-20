@@ -31,6 +31,7 @@ import androidx.preference.PreferenceManager;
 
 import java.util.List;
 
+import fr.neamar.kiss.KissApplication;
 import fr.neamar.kiss.MainActivity;
 import fr.neamar.kiss.R;
 import fr.neamar.kiss.UIColors;
@@ -47,51 +48,107 @@ public class InterfaceTweaks extends Forwarder {
     }
 
     public static void applyTheme(Activity act, SharedPreferences prefs) {
-        String theme = getTheme(prefs);
-        switch (theme) {
+        // Setting the theme needs to be done before setContentView()
+        act.setTheme(getThemeResId(prefs));
+        UIColors.applyOverlay(act, prefs);
+        applyResultStyles(act.getTheme(), prefs);
+        if (act instanceof MainActivity && KissApplication.isEmbedded()) {
+            // Drawn over the embedding app's screen (OverlaySurface): a translucent window. Before
+            // getDecorView(), which reads the window's style from the theme.
+            act.getTheme().applyStyle(R.style.KissEmbeddedWindow, true);
+        }
+        applySystemBarInsets(act.getWindow().getDecorView());
+    }
+
+    /**
+     * Applies KISS's theme to a theme outside MainActivity (an app that embeds KISS draws its own
+     * search bar with it, so both bars look the same).
+     */
+    public static void applyTheme(Context context, Resources.Theme theme, SharedPreferences prefs) {
+        theme.applyStyle(getThemeResId(prefs), true);
+        UIColors.applyOverlay(context, theme, prefs);
+        applyResultStyles(theme, prefs);
+    }
+
+    private static int getThemeResId(SharedPreferences prefs) {
+        switch (getTheme(prefs)) {
             case "transparent":
-                act.setTheme(R.style.AppThemeTransparent);
-                break;
+                return R.style.AppThemeTransparent;
             case "semi-transparent":
-                act.setTheme(R.style.AppThemeSemiTransparent);
-                break;
+                return R.style.AppThemeSemiTransparent;
             case "amoled-dark":
-                act.setTheme(R.style.AppThemeAmoledDark);
-                break;
+                return R.style.AppThemeAmoledDark;
             case "opaque":
             default:
-                act.setTheme(R.style.AppTheme);
+                return R.style.KissAppTheme;
         }
+    }
 
-        UIColors.applyOverlay(act, prefs);
-
+    /** Apply just the result size and icon preferences without replacing the host theme. */
+    public static void applyResultStyles(Resources.Theme theme, SharedPreferences prefs) {
         switch (prefs.getString("results-size", "")) {
             case "smallest":
-                act.getTheme().applyStyle(R.style.OverlayResultSizeSmallest, true);
+                theme.applyStyle(R.style.OverlayResultSizeSmallest, true);
                 break;
             case "small":
-                act.getTheme().applyStyle(R.style.OverlayResultSizeSmall, true);
+                theme.applyStyle(R.style.OverlayResultSizeSmall, true);
                 break;
             case "medium":
-                act.getTheme().applyStyle(R.style.OverlayResultSizeMedium, true);
+                theme.applyStyle(R.style.OverlayResultSizeMedium, true);
                 break;
             case "large":
-                act.getTheme().applyStyle(R.style.OverlayResultSizeLarge, true);
+                theme.applyStyle(R.style.OverlayResultSizeLarge, true);
                 break;
             case "largest":
-                act.getTheme().applyStyle(R.style.OverlayResultSizeLargest, true);
+                theme.applyStyle(R.style.OverlayResultSizeLargest, true);
                 break;
             case "default":
             default:
-                act.getTheme().applyStyle(R.style.OverlayResultSizeStandard, true);
+                theme.applyStyle(R.style.OverlayResultSizeStandard, true);
                 break;
         }
 
         if (prefs.getBoolean("icons-hide", false)) {
-            act.getTheme().applyStyle(R.style.OverlayResultSizeNoIcons, true);
+            theme.applyStyle(R.style.OverlayResultSizeNoIcons, true);
         }
+    }
 
-        applySystemBarInsets(act.getWindow().getDecorView());
+    /**
+     * Search bar options (size, rounded corners, transparency, hint) for a bar laid out like
+     * KISS's searchEditLayout. Used by MainActivity and by apps that embed KISS.
+     */
+    public static void styleSearchBar(Context context, SharedPreferences prefs, View searchEditLayout,
+                                      android.widget.TextView searchEditText, android.widget.ImageView menuButton,
+                                      android.widget.ImageView clearButton) {
+        Resources res = context.getResources();
+        searchEditLayout.getLayoutParams().height = res.getDimensionPixelSize(
+                prefs.getBoolean("large-search-bar", false) ? R.dimen.large_bar_height : R.dimen.bar_height);
+        if (prefs.getBoolean("pref-rounded-bars", true)) {
+            searchEditLayout.setBackgroundResource(R.drawable.rounded_search_bar);
+        }
+        if (prefs.getBoolean("transparent-search", false)) {
+            searchEditLayout.setBackgroundResource(android.R.color.transparent);
+            searchEditText.setBackgroundResource(android.R.color.transparent);
+
+            @ColorInt int textColor = UIColors.getResultColor(context);
+            searchEditText.setTextColor(textColor);
+
+            float textShadowRadius;
+            @ColorInt int shadowColor;
+            try (TypedArray ta = context.obtainStyledAttributes(new int[]{R.attr.textShadowRadius, R.attr.resultShadowColor})) {
+                textShadowRadius = ta.getFloat(0, 0);
+                shadowColor = ta.getColor(1, Color.BLACK);
+            }
+            searchEditText.setShadowLayer(textShadowRadius, 1, 2, shadowColor);
+
+            @ColorInt int primaryColor = UIColors.getPrimaryColor(context);
+            if (menuButton != null) menuButton.setImageTintList(ColorStateList.valueOf(primaryColor));
+            if (clearButton != null) clearButton.setImageTintList(ColorStateList.valueOf(primaryColor));
+        }
+        // Hide the hint visually without removing the accessible name of an empty editor.
+        if (prefs.getBoolean("pref-hide-search-bar-hint", false) || prefs.getBoolean("history-hide", false)) {
+            searchEditText.setHintTextColor(Color.TRANSPARENT);
+        }
     }
 
     public static void applySettingsTheme(Activity act, SharedPreferences prefs) {
@@ -216,25 +273,8 @@ public class InterfaceTweaks extends Forwarder {
         if (prefs.getBoolean("transparent-favorites", true) && isExternalFavoriteBarEnabled()) {
             mainActivity.favoritesBar.setBackgroundResource(android.R.color.transparent);
         }
-        if (prefs.getBoolean("transparent-search", false)) {
-            mainActivity.findViewById(R.id.searchEditLayout).setBackgroundResource(android.R.color.transparent);
-            mainActivity.searchEditText.setBackgroundResource(android.R.color.transparent);
-
-            @ColorInt int textColor = UIColors.getResultColor(mainActivity);
-            mainActivity.searchEditText.setTextColor(textColor);
-
-            float textShadowRadius = getTextShadowRadius();
-            @ColorInt int shadowColor = getResultShadowColor();
-            mainActivity.searchEditText.setShadowLayer(textShadowRadius, 1, 2, shadowColor);
-
-            @ColorInt int primaryColor = UIColors.getPrimaryColor(mainActivity);
-            mainActivity.menuButton.setImageTintList(ColorStateList.valueOf(primaryColor));
-            mainActivity.clearButton.setImageTintList(ColorStateList.valueOf(primaryColor));
-        }
-
-        if (prefs.getBoolean("pref-hide-search-bar-hint", false)) {
-            mainActivity.searchEditText.setHint("");
-        }
+        styleSearchBar(mainActivity, prefs, mainActivity.findViewById(R.id.searchEditLayout),
+                mainActivity.searchEditText, mainActivity.menuButton, mainActivity.clearButton);
 
         // Shift the separator by the icon slot, so it follows result size and hidden icons
         Drawable divider = mainActivity.list.getDivider();
@@ -281,7 +321,6 @@ public class InterfaceTweaks extends Forwarder {
         if (prefs.getBoolean("pref-rounded-bars", true)) {
             mainActivity.kissBar.setBackgroundResource(R.drawable.rounded_kiss_bar);
             mainActivity.findViewById(R.id.externalFavoriteBar).setBackgroundResource(R.drawable.rounded_search_bar);
-            mainActivity.findViewById(R.id.searchEditLayout).setBackgroundResource(R.drawable.rounded_search_bar);
         }
 
         if (prefs.getBoolean("pref-rounded-list", false)) {

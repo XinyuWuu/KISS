@@ -64,7 +64,7 @@ public abstract class Provider<T extends Pojo> extends Service implements IProvi
      * and restart sticky providers in it. Providers can't work there.
      */
     boolean isRestrictedMode() {
-        return !(getApplication() instanceof KissApplication);
+        return !KissApplication.isUsable(getApplication());
     }
 
     @Override

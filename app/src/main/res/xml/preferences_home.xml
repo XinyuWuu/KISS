@@ -41,6 +41,13 @@
                 android:value="launcher" />
         </fr.neamar.kiss.preference.RangeEditTextPreference>
     </PreferenceCategory>
+    <PreferenceCategory app:title="@string/animate_results_category">
+        <SwitchPreference
+            app:defaultValue="false"
+            app:key="animate-results"
+            app:summary="@string/animate_results_desc"
+            app:title="@string/animate_results_name" />
+    </PreferenceCategory>
     <PreferenceCategory app:title="@string/system_bars">
         <SwitchPreference
             app:defaultValue="false"

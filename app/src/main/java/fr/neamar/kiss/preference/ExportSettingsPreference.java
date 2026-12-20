@@ -81,7 +81,7 @@ public class ExportSettingsPreference {
                 }
 
                 // Export tags
-                Map<String, String> tags = ((KissApplication) context.getApplicationContext()).getDataHandler().getTagsHandler().getTags();
+                Map<String, String> tags = KissApplication.getApplication(context).getDataHandler().getTagsHandler().getTags();
                 JSONObject jsonTags = new JSONObject();
                 for (Map.Entry<String, String> entry : tags.entrySet()) {
                     jsonTags.put(entry.getKey(), entry.getValue());

@@ -41,7 +41,7 @@
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@style/AppTheme"
+        android:theme="@style/KissAppTheme"
         tools:ignore="GoogleAppIndexingWarning"
         android:supportsRtl="true"
         android:resizeableActivity="true"

@@ -1,15 +1,20 @@
 package fr.neamar.kiss.searcher;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 
 import androidx.preference.PreferenceManager;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import fr.neamar.kiss.KissApplication;
 import fr.neamar.kiss.MainActivity;
+import fr.neamar.kiss.adapter.RecordAdapter;
 import fr.neamar.kiss.db.DBHelper;
 import fr.neamar.kiss.db.HistoryMode;
 import fr.neamar.kiss.pojo.PhonePojo;
@@ -22,7 +27,10 @@ import fr.neamar.kiss.pojo.SearchPojo;
  * @author dorvaryn
  */
 public class QuerySearcher extends Searcher {
-    private static int MAX_RESULT_COUNT = -1;
+    private static volatile int MAX_RESULT_COUNT = -1;
+    private final Context context;
+    private final Predicate<Pojo> scope;
+    private final Consumer<List<Pojo>> onResults;
     private final HistoryMode historyMode;
     private Map<String, Integer> knownIds;
     /**
@@ -31,9 +39,25 @@ public class QuerySearcher extends Searcher {
     private final SharedPreferences prefs;
 
     public QuerySearcher(MainActivity activity, String query, boolean isRefresh) {
-        super(activity, query, isRefresh);
-        prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+        this(activity, activity, query, isRefresh, null, null);
+    }
+
+    private QuerySearcher(Context context, MainActivity activity, String query, boolean isRefresh,
+            Predicate<Pojo> scope, Consumer<List<Pojo>> onResults) {
+        super(context, activity, query, isRefresh);
+        this.context = context.getApplicationContext();
+        this.scope = scope;
+        this.onResults = onResults;
+        prefs = PreferenceManager.getDefaultSharedPreferences(context);
         historyMode = HistoryMode.valueById(prefs.getString("history-mode", "recency"));
+    }
+
+    /** Runs the same providers, history ranking and result limit for an embedded, top-down UI. */
+    public static QuerySearcher run(Context context, String query, Predicate<Pojo> scope,
+            Consumer<List<Pojo>> onResults) {
+        QuerySearcher task = new QuerySearcher(context, null, query, false, scope, onResults);
+        task.executeOnExecutor(SEARCH_THREAD);
+        return task;
     }
 
     @Override
@@ -54,6 +78,12 @@ public class QuerySearcher extends Searcher {
 
     @Override
     public boolean addResults(List<? extends Pojo> pojos) {
+        if (isCancelled()) return false;
+        if (scope != null) {
+            pojos = pojos.stream().filter(scope).collect(Collectors.toList());
+            // An out-of-scope hit is not cancellation: the provider must keep looking.
+            if (pojos.isEmpty()) return !isCancelled();
+        }
         for (Pojo pojo : pojos) {
             if (pojo.isDisabled()) {
                 // Give penalty for disabled items, these should not be preferred
@@ -81,19 +111,28 @@ public class QuerySearcher extends Searcher {
      */
     @Override
     protected Void doInBackground(Void... voids) {
-        MainActivity activity = activityWeakReference.get();
-        if (activity == null)
-            return null;
+        if (onResults == null && activityWeakReference.get() == null) return null;
 
         // Have we ever made the same query and selected something?
-        knownIds = DBHelper.getHistory(activity, getMaxResultCount(), historyMode, query)
+        knownIds = DBHelper.getHistory(context, getMaxResultCount(), historyMode, query)
                 .stream()
                 .collect(Collectors.toMap(historyRecord -> historyRecord.record,
                         historyRecord -> historyRecord.relevance));
 
         // Request results via "addResult"
-        KissApplication.getApplication(activity).getDataHandler().requestResults(query, this);
+        KissApplication.getApplication(context).getDataHandler().requestResults(query, this);
         return null;
+    }
+
+    @Override
+    protected void onPostExecute(Void unused) {
+        if (onResults == null) {
+            super.onPostExecute(unused);
+        } else if (!isCancelled()) {
+            List<Pojo> results = takeResults();
+            Collections.reverse(results);
+            onResults.accept(results);
+        }
     }
 
     @Override
@@ -101,21 +140,22 @@ public class QuerySearcher extends Searcher {
         if (!prefs.getBoolean("auto-launch-single-result", false)) {
             return;
         }
-        // Web searches show up for any query; phone results would place a call while typing digits
-        int candidate = -1;
-        for (int i = 0; i < activity.adapter.getCount(); i++) {
-            Pojo pojo = activity.adapter.getItem(i).getPojo();
-            if (pojo instanceof SearchPojo || pojo instanceof PhonePojo) {
-                continue;
-            }
-            if (candidate != -1) {
-                return;
-            }
-            candidate = i;
-        }
+        int candidate = singleLaunchableResult(activity.adapter);
         if (candidate != -1) {
             activity.adapter.onClick(candidate, activity.searchEditText);
         }
+    }
+
+    /** Web and phone suggestions must never trigger an automatic action while typing. */
+    public static int singleLaunchableResult(RecordAdapter adapter) {
+        int candidate = -1;
+        for (int i = 0; i < adapter.getCount(); i++) {
+            Pojo pojo = adapter.getItem(i).getPojo();
+            if (pojo instanceof SearchPojo || pojo instanceof PhonePojo) continue;
+            if (candidate != -1) return -1;
+            candidate = i;
+        }
+        return candidate;
     }
 
     public static void clearMaxResultCountCache() {

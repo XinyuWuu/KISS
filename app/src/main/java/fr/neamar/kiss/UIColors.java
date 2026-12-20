@@ -3,6 +3,7 @@ package fr.neamar.kiss;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.os.Build;
@@ -97,79 +98,112 @@ public class UIColors {
     // https://stackoverflow.com/questions/25815769/how-to-really-programmatically-change-primary-and-accent-color-in-android-loll
     public static void applyOverlay(Activity activity, SharedPreferences prefs) {
         applyAccentColor(activity);
+        applyOverlayStyles(activity.getTheme(), prefs);
+    }
 
+    /**
+     * Applies KISS's colours to a theme that does not belong to MainActivity, e.g. a search bar
+     * drawn by an app that embeds KISS, so it looks exactly like KISS's own bar.
+     */
+    public static void applyOverlay(Context context, Resources.Theme theme, SharedPreferences prefs) {
+        applyAccentColor(context, theme);
+        applyOverlayStyles(theme, prefs);
+    }
+
+    private static void applyOverlayStyles(Resources.Theme theme, SharedPreferences prefs) {
         String shadowStyle = prefs.getString("theme-shadow", "default");
         switch (shadowStyle) {
             case "enabled":
-                activity.getTheme().applyStyle(R.style.OverlayShadowEnabled, true);
+                theme.applyStyle(R.style.OverlayShadowEnabled, true);
                 break;
             case "disabled":
-                activity.getTheme().applyStyle(R.style.OverlayShadowDisabled, true);
+                theme.applyStyle(R.style.OverlayShadowDisabled, true);
                 break;
         }
 
         String separatorStyle = prefs.getString("theme-separator", "default");
         switch (separatorStyle) {
             case "disabled":
-                activity.getTheme().applyStyle(R.style.OverlaySeparatorDisabled, true);
+                theme.applyStyle(R.style.OverlaySeparatorDisabled, true);
                 break;
             case "light":
-                activity.getTheme().applyStyle(R.style.OverlaySeparatorLight, true);
+                theme.applyStyle(R.style.OverlaySeparatorLight, true);
                 break;
             case "dark":
-                activity.getTheme().applyStyle(R.style.OverlaySeparatorDark, true);
+                theme.applyStyle(R.style.OverlaySeparatorDark, true);
                 break;
         }
 
         String resultColorStyle = prefs.getString("theme-result-color", "default");
         switch (resultColorStyle) {
             case "light":
-                activity.getTheme().applyStyle(R.style.OverlayResultColorLight, true);
+                theme.applyStyle(R.style.OverlayResultColorLight, true);
                 break;
             case "dark":
-                activity.getTheme().applyStyle(R.style.OverlayResultColorDark, true);
+                theme.applyStyle(R.style.OverlayResultColorDark, true);
                 break;
             case "semi-light":
-                activity.getTheme().applyStyle(R.style.OverlayResultColorSemiLight, true);
+                theme.applyStyle(R.style.OverlayResultColorSemiLight, true);
                 break;
             case "semi-dark":
-                activity.getTheme().applyStyle(R.style.OverlayResultColorSemiDark, true);
+                theme.applyStyle(R.style.OverlayResultColorSemiDark, true);
                 break;
             case "black":
-                activity.getTheme().applyStyle(R.style.OverlayResultColorBlack, true);
+                theme.applyStyle(R.style.OverlayResultColorBlack, true);
                 break;
         }
 
         String wallpaperStyle = prefs.getString("theme-wallpaper", "default");
         switch (wallpaperStyle) {
             case "enabled":
-                activity.getTheme().applyStyle(R.style.OverlayWallpaperEnabled, true);
+                theme.applyStyle(R.style.OverlayWallpaperEnabled, true);
                 break;
             case "disabled":
-                activity.getTheme().applyStyle(R.style.OverlayWallpaperDisabled, true);
+                theme.applyStyle(R.style.OverlayWallpaperDisabled, true);
                 break;
             case "disabled-light":
-                activity.getTheme().applyStyle(R.style.OverlayWallpaperDisabledLight, true);
+                theme.applyStyle(R.style.OverlayWallpaperDisabledLight, true);
                 break;
         }
 
         String barColor = prefs.getString("theme-bar-color", "default");
         switch (barColor) {
             case "light":
-                activity.getTheme().applyStyle(R.style.OverlayBarColorLight, true);
+                theme.applyStyle(R.style.OverlayBarColorLight, true);
                 break;
             case "dark":
-                activity.getTheme().applyStyle(R.style.OverlayBarColorDark, true);
+                theme.applyStyle(R.style.OverlayBarColorDark, true);
                 break;
             case "semi-light":
-                activity.getTheme().applyStyle(R.style.OverlayBarColorSemiLight, true);
+                theme.applyStyle(R.style.OverlayBarColorSemiLight, true);
                 break;
             case "semi-dark":
-                activity.getTheme().applyStyle(R.style.OverlayBarColorSemiDark, true);
+                theme.applyStyle(R.style.OverlayBarColorSemiDark, true);
                 break;
             case "black":
-                activity.getTheme().applyStyle(R.style.OverlayBarColorBlack, true);
+                theme.applyStyle(R.style.OverlayBarColorBlack, true);
                 break;
+        }
+    }
+
+    /** Theme version of {@link #applyAccentColor(Activity)} (system colours or a fixed accent). */
+    public static void applyAccentColor(Context context, Resources.Theme theme) {
+        int color = getColorWithoutFallback(context, "primary-color");
+        if (color == COLOR_SYSTEM && DynamicColors.isDynamicColorAvailable()) {
+            try (TypedArray a = theme.obtainStyledAttributes(
+                    new int[]{com.google.android.material.R.attr.dynamicColorThemeOverlay})) {
+                int overlay = a.getResourceId(0, 0);
+                if (overlay != 0) {
+                    theme.applyStyle(overlay, true);
+                }
+            }
+        }
+        Integer overlayAccentResId = OVERLAY_MAP.get(color);
+        if (overlayAccentResId == null || overlayAccentResId == -1) {
+            overlayAccentResId = OVERLAY_MAP.get(getPrimaryColor(context));
+        }
+        if (overlayAccentResId != null && overlayAccentResId != -1) {
+            theme.applyStyle(overlayAccentResId, true);
         }
     }
 

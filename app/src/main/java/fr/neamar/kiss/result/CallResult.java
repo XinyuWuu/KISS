@@ -11,6 +11,7 @@ import androidx.annotation.NonNull;
 import fr.neamar.kiss.R;
 import fr.neamar.kiss.pojo.Pojo;
 import fr.neamar.kiss.utils.Permission;
+import fr.neamar.kiss.utils.Utilities;
 
 public abstract class CallResult<T extends Pojo> extends Result<T> {
 
@@ -25,7 +26,8 @@ public abstract class CallResult<T extends Pojo> extends Result<T> {
 
         // Make sure we have permission to call someone as this is considered a dangerous permission
         if (!Permission.checkPermission(context, Permission.PERMISSION_CALL_PHONE)) {
-            Permission.askPermission(Permission.PERMISSION_CALL_PHONE, new Permission.PermissionResultListener() {
+            Permission.askPermission(Utilities.getActivity(context), Permission.PERMISSION_CALL_PHONE,
+                    new Permission.PermissionResultListener() {
                 @Override
                 public void onGranted() {
                     // Great! Start the intent we stored for later use.

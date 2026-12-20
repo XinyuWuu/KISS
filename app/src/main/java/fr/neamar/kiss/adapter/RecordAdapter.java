@@ -8,22 +8,29 @@ import android.widget.SectionIndexer;
 
 import androidx.annotation.NonNull;
 import androidx.fragment.app.DialogFragment;
+import androidx.preference.PreferenceManager;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import fr.neamar.kiss.KissApplication;
+import fr.neamar.kiss.KissHost;
 import fr.neamar.kiss.normalizer.StringNormalizer;
+import fr.neamar.kiss.pojo.AppPojo;
 import fr.neamar.kiss.pojo.Pojo;
 import fr.neamar.kiss.result.Result;
 import fr.neamar.kiss.searcher.QueryInterface;
 import fr.neamar.kiss.ui.ListPopup;
 import fr.neamar.kiss.utils.Log;
+import fr.neamar.kiss.utils.Utilities;
 import fr.neamar.kiss.utils.fuzzy.FuzzyScore;
 
 public class RecordAdapter extends BaseAdapter implements SectionIndexer {
@@ -34,6 +41,9 @@ public class RecordAdapter extends BaseAdapter implements SectionIndexer {
      * Array list containing all the results currently displayed
      */
     private final List<Result<?>> results;
+    /** Results new since the last update, faded in when shown. */
+    private final Set<Result<?>> appearing = new HashSet<>();
+    private static final long APPEAR_MS = 150;
 
     // Mapping from letter to a position (only used for fast scroll, when viewing app list)
     private final HashMap<String, Integer> alphaIndexer = new HashMap<>();
@@ -82,11 +92,29 @@ public class RecordAdapter extends BaseAdapter implements SectionIndexer {
     @Override
     @NonNull
     public View getView(int position, View convertView, @NonNull ViewGroup parent) {
-        return getItem(position).display(parent.getContext(), convertView, parent, fuzzyScore);
+        Result<?> result = getItem(position);
+        View view = result.display(parent.getContext(), convertView, parent, fuzzyScore);
+        if (appearing.remove(result)) {
+            // A row new to the results fades in ("Animate results while typing")
+            view.animate().cancel();
+            view.setAlpha(0f);
+            view.animate().alpha(1f).setDuration(APPEAR_MS).start();
+        } else if (view.getAlpha() < 1f && view == convertView) {
+            view.animate().cancel();
+            view.setAlpha(1f);
+        }
+        return view;
     }
 
     public void onLongClick(final int pos, View v) {
-        ListPopup menu = getItem(pos).getPopupMenu(v.getContext(), this, v);
+        Result<?> result = getItem(pos);
+        KissHost host = KissApplication.getHost();
+        android.app.Activity activity = Utilities.getActivity(v.getContext());
+        if (host != null && activity != null && result.getPojo() instanceof AppPojo app
+                && host.showAppMenu(activity, app, v, result.historyRemover(activity, this))) {
+            return;
+        }
+        ListPopup menu = result.getPopupMenu(v.getContext(), this, v);
 
         // check if menu contains elements and if yes show it
         if (menu.getAdapter().getCount() > 0) {
@@ -118,7 +146,10 @@ public class RecordAdapter extends BaseAdapter implements SectionIndexer {
                 .collect(Collectors.toMap(Result::getPojo, Function.identity()));
         List<Result<?>> updatedResults = pojos.stream()
                 .filter(Objects::nonNull)
-                .map(pojo -> existingResults.getOrDefault(pojo, Result.fromPojo(parent, pojo)))
+                .map(pojo -> {
+                    Result<?> cached = existingResults.get(pojo);
+                    return cached != null ? cached : Result.fromPojo(parent, pojo);
+                })
                 .collect(Collectors.toList());
 
         updateResults(context, updatedResults, isRefresh, query);
@@ -127,6 +158,12 @@ public class RecordAdapter extends BaseAdapter implements SectionIndexer {
     public void updateResults(@NonNull Context context, List<Result<?>> updatedResults, boolean isRefresh, String query) {
         parent.beforeListChange();
 
+        appearing.clear();
+        if (!isRefresh && PreferenceManager.getDefaultSharedPreferences(context)
+                .getBoolean("animate-results", false)) {
+            appearing.addAll(updatedResults);
+            appearing.removeAll(results);
+        }
         this.results.clear();
         this.results.addAll(updatedResults);
         StringNormalizer.Result queryNormalized = StringNormalizer.normalizeWithResult(query, false);
@@ -150,6 +187,14 @@ public class RecordAdapter extends BaseAdapter implements SectionIndexer {
         parent.updateTranscriptMode(transcriptMode);
     }
 
+
+    /** Drops the results' cached icons and draws the rows again: icons changed elsewhere. */
+    public void refreshIcons() {
+        for (Result<?> result : results) {
+            result.clearIcon();
+        }
+        notifyDataSetChanged();
+    }
 
     public void clear() {
         parent.beforeListChange();

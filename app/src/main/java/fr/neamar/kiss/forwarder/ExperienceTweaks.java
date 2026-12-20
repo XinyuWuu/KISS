@@ -102,6 +102,10 @@ public class ExperienceTweaks extends Forwarder {
 
             @Override
             public void onLongPress(@NonNull MotionEvent e) {
+                if (KissApplication.isEmbedded()) {
+                    // Home screen gestures run on the host's home screen, not on search
+                    return;
+                }
                 doAction("gesture-long-press", prefs.getString("gesture-long-press", "display-apps"));
 
                 super.onLongPress(e);
@@ -112,7 +116,7 @@ public class ExperienceTweaks extends Forwarder {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
                     return super.onDoubleTap(e);
                 }
-                if (!prefs.getBoolean("double-tap", false)) {
+                if (!prefs.getBoolean("double-tap", false) || KissApplication.isEmbedded()) {
                     return super.onDoubleTap(e);
                 }
 
@@ -139,7 +143,7 @@ public class ExperienceTweaks extends Forwarder {
 
             @Override
             public boolean onFling(@Nullable MotionEvent e1, @NonNull MotionEvent e2, float velocityX, float velocityY) {
-                if (e1 == null) {
+                if (e1 == null || KissApplication.isEmbedded()) {
                     return false;
                 }
                 float directionY = e2.getY() - e1.getY();
@@ -201,7 +205,7 @@ public class ExperienceTweaks extends Forwarder {
                         mainActivity.setFavoritesBarVisible(true);
                         break;
                     case "display-menu":
-                        mainActivity.openContextMenu(mainActivity.menuButton);
+                        mainActivity.showMainMenu();
                         break;
                     case "go-to-homescreen":
                         // Opens the default launcher; when that's KISS, onNewIntent() resets the search
@@ -251,25 +255,24 @@ public class ExperienceTweaks extends Forwarder {
     }
 
     void onResume() {
+        boolean showKeyboard = shouldShowKeyboard();
         keyboardManager.registerKeyboardListener(
                 mainActivity.findViewById(android.R.id.content),
-                shouldShowKeyboard(),
+                showKeyboard,
                 mainActivity::onKeyboardVisibilityChanged);
 
         adjustInputType();
 
-        // set matching softInputMode for main window of activity depending on settings
-        // see https://developer.android.com/develop/ui/views/touch-and-input/keyboard-input/visibility#ShowOnStart
-        if (shouldShowKeyboard()) {
-            // Display keyboard by default for main window of activity
-            mainActivity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-            // Display keyboard
+        // The embedded search window starts hidden (manifest). Keep that mode: Android must not
+        // restore the IME from a previous visit before this entry's policy applies.
+        if (!KissApplication.isEmbedded()) {
+            int state = showKeyboard ? WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                    : WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN;
+            mainActivity.getWindow().setSoftInputMode(state | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        if (showKeyboard) {
             mainActivity.showKeyboard();
         } else {
-            // Hide keyboard by default for main window of activity
-            mainActivity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-            // Not used (thanks windowSoftInputMode)
-            // unless coming back from KISS settings
             mainActivity.hideKeyboard();
         }
 
@@ -277,12 +280,10 @@ public class ExperienceTweaks extends Forwarder {
             mainEmptyView.setVisibility(View.GONE);
 
             mainActivity.list.setVerticalScrollBarEnabled(false);
-            mainActivity.searchEditText.setHint("");
         }
-        if (prefs.getBoolean("pref-hide-circle", false)) {
-            ((ImageView) mainActivity.launcherButton).setImageBitmap(null);
-            mainActivity.menuButton.setImageBitmap(null);
-        }
+        int alpha = prefs.getBoolean("pref-hide-circle", false) ? 0 : 255;
+        ((ImageView) mainActivity.launcherButton).setImageAlpha(alpha);
+        mainActivity.menuButton.setImageAlpha(alpha);
     }
 
     void onTouch(MotionEvent event) {
@@ -324,21 +325,27 @@ public class ExperienceTweaks extends Forwarder {
 
     // Ensure the keyboard uses the right input method
     private void adjustInputType() {
-        int currentInputType = mainActivity.searchEditText.getInputType();
-        int requiredInputType;
-
-        if (isSuggestionsEnabled()) {
-            requiredInputType = InputType.TYPE_CLASS_TEXT;
-        } else {
-            if (isNonCompliantKeyboard()) {
-                requiredInputType = INPUT_TYPE_WORKAROUND;
-            } else {
-                requiredInputType = INPUT_TYPE_STANDARD;
-            }
-        }
-        if (currentInputType != requiredInputType) {
+        int requiredInputType = searchInputType(mainActivity, prefs);
+        if (mainActivity.searchEditText.getInputType() != requiredInputType) {
             mainActivity.searchEditText.setInputType(requiredInputType);
         }
+    }
+
+    /** Use the same IME suggestion policy in a host's own search editor. */
+    public static int searchInputType(Context context, SharedPreferences prefs) {
+        if (prefs.getBoolean("enable-suggestions-keyboard", false)) {
+            return InputType.TYPE_CLASS_TEXT;
+        }
+        // SwiftKey and Fleksy ignore the normal no-suggestions flag.
+        String ime = Settings.Secure.getString(context.getContentResolver(),
+                Settings.Secure.DEFAULT_INPUT_METHOD);
+        if (ime != null) {
+            ime = ime.toLowerCase(Locale.ROOT);
+            if (ime.contains("swiftkey") || ime.contains("flesky")) {
+                return INPUT_TYPE_WORKAROUND;
+            }
+        }
+        return INPUT_TYPE_STANDARD;
     }
 
     // Super hacky code to display notification drawer
@@ -375,36 +382,14 @@ public class ExperienceTweaks extends Forwarder {
         return isMinimalisticModeEnabled() && prefs.getBoolean("favorites-hide", false) && prefs.getBoolean("enable-favorites-bar", true);
     }
 
-    /**
-     * Should we force the keyboard not to display suggestions?
-     * (swiftkey is broken, see <a href="https://github.com/Neamar/KISS/issues/44">https://github.com/Neamar/KISS/issues/44</a>)
-     * (same for flesky: <a href="https://github.com/Neamar/KISS/issues/1263">https://github.com/Neamar/KISS/issues/1263</a>)
-     */
-    private boolean isNonCompliantKeyboard() {
-        String currentKeyboard = Settings.Secure.getString(mainActivity.getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD).toLowerCase(Locale.ROOT);
-        return currentKeyboard.contains("swiftkey") || currentKeyboard.contains("flesky");
-    }
-
-    /**
-     * Should the keyboard be displayed by default?
-     */
-    private boolean isKeyboardOnStartEnabled() {
-        return prefs.getBoolean("display-keyboard", false);
-    }
-
-    /**
-     * Should the keyboard be displayed?
-     */
+    /** Should the keyboard be displayed for this entry into search? */
     protected boolean shouldShowKeyboard() {
-        boolean isAssistant = "android.intent.action.ASSIST".equalsIgnoreCase(mainActivity.getIntent().getAction());
-        return (isAssistant || isKeyboardOnStartEnabled());
-    }
-
-    /**
-     * Should the keyboard autocomplete and suggest options
-     */
-    private boolean isSuggestionsEnabled() {
-        return prefs.getBoolean("enable-suggestions-keyboard", false);
+        Intent intent = mainActivity.getIntent();
+        if (intent.getBooleanExtra(MainActivity.EXTRA_SHOW_KEYBOARD, false)) {
+            return true;
+        }
+        boolean isAssistant = Intent.ACTION_ASSIST.equalsIgnoreCase(intent.getAction());
+        return isAssistant || prefs.getBoolean("display-keyboard", false);
     }
 
     @SuppressLint("SourceLockedOrientationActivity")

@@ -147,8 +147,21 @@ public class IconsHandler {
      * @return drawable
      */
     public Drawable getDrawableIconForPackage(@NonNull Context ctx, @NonNull ComponentName componentName, @NonNull UserHandle userHandle) {
+        // An embedding app draws app icons itself, including the icons chosen for apps
+        // (getCustomIconComponent), so its screens and search show the same icon.
+        KissHost host = KissApplication.getHost();
+        if (host != null) {
+            Drawable icon = host.appIcon(ctx, componentName, userHandle.getRealHandle());
+            if (icon != null) {
+                return icon;
+            }
+        }
         if (getIconPack().allowForCustomIcons()) {
-            componentName = getCustomComponentName(componentName.flattenToString(), componentName);
+            ComponentName custom = getCustomComponentName(componentName.flattenToString(), componentName);
+            if (!custom.equals(componentName)) {
+                // an icon chosen in KISS for this app
+                return getDrawableIconForPackage(ctx, custom, userHandle, true);
+            }
         }
         return getDrawableIconForPackage(ctx, componentName, userHandle, true);
     }
@@ -565,6 +578,27 @@ public class IconsHandler {
 
     private ComponentName getCustomComponentName(String id, ComponentName defaultComponentName) {
         return getCustomComponents().getOrDefault(id, defaultComponentName);
+    }
+
+    /**
+     * The icon chosen for an app (the component of an icon pack entry), or null; for an
+     * embedding app that draws app icons itself.
+     */
+    @Nullable
+    public ComponentName getCustomIconComponent(@NonNull ComponentName app) {
+        if (!getIconPack().allowForCustomIcons()) {
+            return null;
+        }
+        return getCustomComponents().get(app.flattenToString());
+    }
+
+    /**
+     * Chooses (or with null, resets) an app's icon outside a result row.
+     */
+    public void setCustomIconComponent(@NonNull ComponentName app, @Nullable ComponentName icon) {
+        DBHelper.setCustomComponent(baseContext, app.flattenToString(), icon);
+        cacheClear();
+        getDataHandler().refreshFavorites();
     }
 
     public boolean hasCustomIcon(@NonNull Pojo pojo) {

@@ -25,7 +25,7 @@ import fr.neamar.kiss.utils.UserHandle;
 class DB extends SQLiteOpenHelper {
 
     private final static String DB_NAME = "kiss.s3db";
-    private final static int DB_VERSION = 13;
+    static final int DB_VERSION = 13;
     private static final String TAG = DB.class.getSimpleName();
 
     private final Context mContext;

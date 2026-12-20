@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherApps;
 import android.content.pm.ShortcutInfo;
+import android.content.res.TypedArray;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
@@ -46,6 +47,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import fr.neamar.kiss.DataHandler;
 import fr.neamar.kiss.IconsHandler;
 import fr.neamar.kiss.KissApplication;
+import fr.neamar.kiss.KissHost;
 import fr.neamar.kiss.MainActivity;
 import fr.neamar.kiss.R;
 import fr.neamar.kiss.UIColors;
@@ -250,18 +252,54 @@ public class AppResult extends ResultWithTags<AppPojo> {
     }
 
     private void displayNotificationDot(Context context, View view, boolean isFavorite) {
-        String packageKey = getPackageKey();
-
-        SharedPreferences notificationPrefs = context.getSharedPreferences(NotificationListener.NOTIFICATION_PREFERENCES_NAME, Context.MODE_PRIVATE);
         ImageView notificationView = view.findViewById(R.id.item_notification_dot);
-        notificationView.setVisibility(notificationPrefs.contains(packageKey) ? View.VISIBLE : View.GONE);
-        notificationView.setTag(packageKey);
+        KissHost.NotificationDots hostDots = KissApplication.getHostNotificationDots();
+        if (hostDots != null) {
+            notificationView.setTag(pojo);
+            updateHostDot(notificationView, hostDots, pojo);
+        } else {
+            String packageKey = pojo.getPackageKey();
+            SharedPreferences prefs = context.getSharedPreferences(
+                    NotificationListener.NOTIFICATION_PREFERENCES_NAME, Context.MODE_PRIVATE);
+            notificationView.setVisibility(prefs.contains(packageKey) ? View.VISIBLE : View.GONE);
+            notificationView.setTag(packageKey);
+        }
         int dotColor = UIColors.getNotificationDotColor(context, isFavorite);
         notificationView.setColorFilter(dotColor);
+        if (!isFavorite && KissApplication.isEmbedded()) {
+            // Embedded in a launcher: its dot, a fifth of the icon (Launcher3's 22.8 %)
+            int size = embeddedDotSize(context);
+            ViewGroup.LayoutParams params = notificationView.getLayoutParams();
+            if (size > 0 && params.width != size) {
+                params.width = size;
+                params.height = size;
+                notificationView.setLayoutParams(params);
+            }
+        }
     }
 
-    private String getPackageKey() {
-        return pojo.getPackageKey();
+    private static int embeddedDotSize(Context context) {
+        try (TypedArray array = context.obtainStyledAttributes(new int[]{R.attr.resultIconSize})) {
+            return Math.round(array.getDimension(0, 0) * 0.228f);
+        }
+    }
+
+    /** A host notification change affects the visible dots, not the result list or its icons. */
+    public static void refreshHostNotificationDots(ViewGroup rows) {
+        KissHost.NotificationDots hostDots = KissApplication.getHostNotificationDots();
+        if (hostDots == null) return;
+        for (int i = 0; i < rows.getChildCount(); i++) {
+            View dot = rows.getChildAt(i).findViewById(R.id.item_notification_dot);
+            if (dot != null && dot.getTag() instanceof AppPojo) {
+                updateHostDot(dot, hostDots, (AppPojo) dot.getTag());
+            }
+        }
+    }
+
+    private static void updateHostDot(View dot, KissHost.NotificationDots hostDots, AppPojo app) {
+        int visibility = hostDots.hasDot(dot.getContext(), app.packageName, app.userHandle.getRealHandle())
+                ? View.VISIBLE : View.GONE;
+        if (dot.getVisibility() != visibility) dot.setVisibility(visibility);
     }
 
     @Override
@@ -533,7 +571,14 @@ public class AppResult extends ResultWithTags<AppPojo> {
                     sourceBounds = getViewBounds(potentialIcon);
 
                     // If we got an icon, we create options to get a nice animation
-                    opts = ActivityOptions.makeClipRevealAnimation(potentialIcon, 0, 0, potentialIcon.getMeasuredWidth(), potentialIcon.getMeasuredHeight()).toBundle();
+                    int width = potentialIcon.getMeasuredWidth();
+                    int height = potentialIcon.getMeasuredHeight();
+                    if (KissApplication.isEmbedded()) {
+                        // Embedded in a launcher: the app grows from its icon, as launched there
+                        opts = ActivityOptions.makeScaleUpAnimation(potentialIcon, 0, 0, width, height).toBundle();
+                    } else {
+                        opts = ActivityOptions.makeClipRevealAnimation(potentialIcon, 0, 0, width, height).toBundle();
+                    }
                 }
             }
 

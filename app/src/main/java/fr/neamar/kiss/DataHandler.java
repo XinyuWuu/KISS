@@ -65,6 +65,17 @@ public class DataHandler implements SharedPreferences.OnSharedPreferenceChangeLi
     private MainActivity mainActivity;
     private final Map<ProviderName, ProviderEntry> providers = new ConcurrentHashMap<>();
     private final AtomicBoolean loadOverPending = new AtomicBoolean(false);
+    private final Set<Runnable> providerListeners = new HashSet<>();
+
+    /** Main thread: used by a host only while displaying typed results. */
+    public void addProviderListener(@NonNull Runnable listener) {
+        providerListeners.add(listener);
+    }
+
+    /** Main thread. */
+    public void removeProviderListener(@NonNull Runnable listener) {
+        providerListeners.remove(listener);
+    }
 
     /**
      * Initialize all providers
@@ -143,6 +154,9 @@ public class DataHandler implements SharedPreferences.OnSharedPreferenceChangeLi
             }
             if (mainActivity != null) {
                 mainActivity.onDataEvent(action);
+            }
+            if (isLoadOver && !providerListeners.isEmpty()) {
+                for (Runnable listener : new ArrayList<>(providerListeners)) listener.run();
             }
         });
     }
@@ -297,6 +311,9 @@ public class DataHandler implements SharedPreferences.OnSharedPreferenceChangeLi
 
                 // Update provider info so that it contains something useful
                 entry.provider = ((Provider<?>.LocalBinder) service).getService();
+                if (entry.provider.isLoaded() && !providerListeners.isEmpty()) {
+                    notifyMainActivity(MainActivity.LOAD_OVER);
+                }
             }
 
             @Override
@@ -1020,6 +1037,17 @@ public class DataHandler implements SharedPreferences.OnSharedPreferenceChangeLi
      * @param id pojo.id of item to record
      */
     public void addToHistory(String id) {
+        addToHistory(id, SearchHandler.getInstance().getLastSearchQuery());
+    }
+
+    /**
+     * Insert specified ID (probably a pojo.id) into history
+     *
+     * @param id    pojo.id of item to record
+     * @param query the search that led to the item, or null when it was opened outside search
+     *              (an embedding app's home screen or app drawer)
+     */
+    public void addToHistory(String id, @Nullable String query) {
         if (TextUtils.isEmpty(id)) {
             return;
         }
@@ -1030,7 +1058,6 @@ public class DataHandler implements SharedPreferences.OnSharedPreferenceChangeLi
         Set<String> excludedFromHistory = getExcludedFromHistory();
 
         if (!frozen && !excludedFromHistory.contains(id)) {
-            String query = SearchHandler.getInstance().getLastSearchQuery();
             // Write off the main thread; searchers run on the same single thread, so they always see this entry
             Searcher.SEARCH_THREAD.execute(() -> DBHelper.insertHistory(this.context, query, id));
         }

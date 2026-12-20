@@ -66,11 +66,14 @@ public abstract class Searcher extends AsyncTask<Void, Result<?>, Void> {
     protected final String query;
 
     protected Searcher(MainActivity activity, String query, boolean isRefresh) {
-        super();
+        this(activity, activity, query, isRefresh);
+    }
+
+    protected Searcher(Context context, MainActivity activity, String query, boolean isRefresh) {
         this.isRefresh = isRefresh;
         this.query = query == null ? null : query.trim();
         this.activityWeakReference = new WeakReference<>(activity);
-        this.processedPojos = getPojoProcessor(activity);
+        this.processedPojos = getPojoProcessor(context);
     }
 
     PriorityQueue<Pojo> getPojoProcessor(Context context) {
@@ -143,19 +146,7 @@ public abstract class Searcher extends AsyncTask<Void, Result<?>, Void> {
         if (this.processedPojos.isEmpty()) {
             displayResults = activity.adapter::clear;
         } else {
-            PriorityQueue<Pojo> queue = this.processedPojos;
-            int maxResults = getMaxResultCount();
-            while (queue.size() > maxResults) {
-                queue.poll();
-            }
-            List<Pojo> pojos = new ArrayList<>(queue.size());
-            while (queue.peek() != null) {
-                Pojo pojo = queue.poll();
-                if (pojo != null) {
-                    pojos.add(pojo);
-                }
-            }
-
+            List<Pojo> pojos = takeResults();
             displayResults = () -> activity.adapter.updateWithPojos(activity, pojos, isRefresh, getHighlightQuery());
         }
         if (isRefresh) {
@@ -173,6 +164,16 @@ public abstract class Searcher extends AsyncTask<Void, Result<?>, Void> {
 
         long time = System.currentTimeMillis() - start;
         Log.d(TAG, "Time to run query `" + query + "` on " + getClass().getSimpleName() + " to completion: " + time + "ms (isRefresh=" + isRefresh + ")");
+    }
+
+    /** Drain the best results, in the order used by KISS's bottom-anchored list. */
+    protected final List<Pojo> takeResults() {
+        PriorityQueue<Pojo> queue = this.processedPojos;
+        int maxResults = Math.max(0, getMaxResultCount());
+        while (queue.size() > maxResults) queue.poll();
+        List<Pojo> results = new ArrayList<>(queue.size());
+        while (!queue.isEmpty()) results.add(queue.remove());
+        return results;
     }
 
     /**
